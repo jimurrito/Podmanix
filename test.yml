@@ -1,6 +1,6 @@
 services:
   nginx:
-    image: docker.io/nginx:latest
+    image: nginx:latest
     ports:
       - "8080:80"
 

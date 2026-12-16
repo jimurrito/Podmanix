@@ -1,7 +1,7 @@
 {
   description = "A non-pure Rootless podman tools for Nixos";
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     test-vm = {
       url = "github:jimurrito/nixos-test-vm";
       inputs.nixpkgs.follows = "nixpkgs";

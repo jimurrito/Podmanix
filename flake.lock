@@ -6,11 +6,11 @@
         "test-vm": "test-vm"
       },
       "locked": {
-        "lastModified": 1784182222,
-        "narHash": "sha256-r2Ri8A2quRilV9fgx63R57SDSnLoJ/jrpcU9aB8zw3s=",
+        "lastModified": 1797383772,
+        "narHash": "sha256-Fzym1ZAdHU2eFwqJPJ/+VwHH70Dnq2Gnp66yyKsINXY=",
         "ref": "refs/heads/main",
-        "rev": "54c5a2fd13ced194380d833cb447a30a961746ae",
-        "revCount": 37,
+        "rev": "b04d033d8369ee0744e7a18a26652bc298a38a3f",
+        "revCount": 38,
         "type": "git",
         "url": "https://forgejo.immerhouse.com/jimurrito/burenix"
       },
@@ -21,32 +21,32 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1783703440,
-        "narHash": "sha256-O3/YajjWo001VUIgD8BwaRdSNLUFe7nZ1qV5TwhRBcw=",
+        "lastModified": 1797243615,
+        "narHash": "sha256-cYyke1a3amlesLdu33moyhg7741pkxk5mSHfta6kYyo=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "8f0500b9660505dc3cb647775fe9a978a74b5283",
+        "rev": "58ac2f0e900fb9d4929b18f4e4c5864aeabeb978",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixos-26.05",
+        "ref": "nixos-26.11",
         "repo": "nixpkgs",
         "type": "github"
       }
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1783389287,
-        "narHash": "sha256-0xIy4dVLqq47rA+mRy0hXDfjhQd4E5PoIns/RmB7nR4=",
+        "lastModified": 1797243615,
+        "narHash": "sha256-cYyke1a3amlesLdu33moyhg7741pkxk5mSHfta6kYyo=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "0ad6f47ea4fe188f4bc8f0380f93ae8523337c6c",
+        "rev": "58ac2f0e900fb9d4929b18f4e4c5864aeabeb978",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixos-26.05",
+        "ref": "nixos-26.11",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -66,11 +66,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1783544217,
-        "narHash": "sha256-W0JTMf4HpaKiWdQgVCbKGeT+CLC+BWHB+hlU9vjJDvQ=",
+        "lastModified": 1797382130,
+        "narHash": "sha256-mkW1QgIzdzYVqwNEZHGwGu5WsE908rXuQPJ9BFIPR3g=",
         "owner": "jimurrito",
         "repo": "nixos-test-vm",
-        "rev": "a2e71cffdb474cc4f3942f0c365212ddd387401a",
+        "rev": "644bc3429b3ca123e35ace4f8e926108a7f1b762",
         "type": "github"
       },
       "original": {
@@ -86,11 +86,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1783544217,
-        "narHash": "sha256-W0JTMf4HpaKiWdQgVCbKGeT+CLC+BWHB+hlU9vjJDvQ=",
+        "lastModified": 1797382130,
+        "narHash": "sha256-mkW1QgIzdzYVqwNEZHGwGu5WsE908rXuQPJ9BFIPR3g=",
         "owner": "jimurrito",
         "repo": "nixos-test-vm",
-        "rev": "a2e71cffdb474cc4f3942f0c365212ddd387401a",
+        "rev": "644bc3429b3ca123e35ace4f8e926108a7f1b762",
         "type": "github"
       },
       "original": {

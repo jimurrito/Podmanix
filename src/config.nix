@@ -60,22 +60,8 @@ in
       );
     };
     #
-    # security idmap wrappers
-    # Allows non-root users to create a uid or gid
-    security.wrappers = {
-      newuidmap = {
-        source = "${pkgs.shadow}/bin/newuidmap";
-        setuid = true;
-        owner = "root";
-        group = "root";
-      };
-      newgidmap = {
-        source = "${pkgs.shadow}/bin/newgidmap";
-        setuid = true;
-        owner = "root";
-        group = "root";
-      };
-    };
+    # security idmap wrappers (newuidmap/newgidmap) are provided by the
+    # nixpkgs shadow module (file capabilities since nixos-26.11).
     #
     # Networking firewall rules
     networking = srvMapper (
