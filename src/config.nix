@@ -58,6 +58,14 @@ in
             message = "services.podmanix.services.${name}: `compose` and `composeFile` are mutually exclusive.";
           }
           {
+            assertion = (doBackups && conf.backups.enable) -> conf.backups.dataPaths != [ ];
+            message = "services.podmanix.services.${name}: backups are enabled but `backups.dataPaths` (default: `dataDirs`) is empty.";
+          }
+          {
+            assertion = (doBackups && conf.backups.enable) -> conf.backups.targetDirs != [ ];
+            message = "services.podmanix.services.${name}: backups are enabled but `backups.targetDirs` is empty. Set it here or in services.podmanix.backups.";
+          }
+          {
             assertion = conf.backups.overrides == null;
             message = "services.podmanix.services.${name}.backups.overrides was removed: set the fields directly under `backups`; unset fields inherit from services.podmanix.backups.";
           }
@@ -217,15 +225,18 @@ in
               encryption
               checksum
               ;
+            # If stopping the service fails, the backup does not run.
             preRunScript = {
               enable = true;
               file = mkScript "stop";
               exitOnFail = true;
             };
+            # `always`: the service is started again even if the backup failed.
             postRunScript = {
               enable = true;
               file = mkScript "start";
               exitOnFail = true;
+              always = true;
             };
           };
         }

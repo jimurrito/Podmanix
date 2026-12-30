@@ -180,7 +180,7 @@ Global backup settings; each service's `backups.*` fields default to these.
 | `targetDirs` | list of string | `[]` | Destination directories for backup archives |
 | `tempDir` | string | `"/tmp"` | Temporary directory used during compression |
 | `rollover.enable` | bool | `false` | Enable pruning of old backup archives |
-| `rollover.intervalDays` | int | `14` | Days before old backups are pruned |
+| `rollover.intervalDays` | positive int | `14` | Days before old backups are pruned (only this service's archives) |
 | `backupTime` | string\|null | `null` | Backup schedule (systemd calendar expression); `null` disables the timer |
 | `useSSH` | bool | `false` | Transfer backups via SCP |
 | `usePigz` | bool | `false` | Use `pigz` (multi-threaded gzip) for compression |
@@ -195,7 +195,7 @@ Global backup settings; each service's `backups.*` fields default to these.
 1. **Rebuild**: NixOS creates a user and group per service, allocates a unique subuid/subgid range, and generates `podmanix-<name>.service`.
 2. **Run**: the unit waits for `network-online.target` and the mounts of its data paths, then runs `podman-compose -p <name> up` as the service user. It restarts after `restartSec` on failure.
 3. **Update**: a timer runs `podmanix-update-<name>`, which pulls new images, then restarts `podmanix-<name>.service` so the containers are recreated on the new images, then prunes unused resources. A polkit rule lets the service user restart only its own unit.
-4. **Backup**: a [Burenix](https://forgejo.immerhouse.com/jimurrito/burenix) timer stops the service, archives (and optionally encrypts) the data paths, copies them to the targets, and starts the service again.
+4. **Backup**: a [Burenix](https://forgejo.immerhouse.com/jimurrito/burenix) timer stops the service, archives (and optionally encrypts) the data paths, copies them to the targets, and starts the service again. The service is started again even if the backup fails. If stopping the service fails, the backup is skipped and the job is marked as failed.
 
 ## User & Directory Layout
 
@@ -262,7 +262,7 @@ nix build -L .#checks.x86_64-linux.vm             # VM test only
 nix run .#nixosConfigurations.test-vm.config.system.build.vm   # interactive VM
 ```
 
-The VM test runs offline. It checks that both compose sources work, the per-service group and subuid isolation, that the update job recreates the containers, and the backup stop/archive/start cycle.
+The VM test runs offline. It checks that both compose sources work, the per-service group and subuid isolation, that the update job recreates the containers, and the backup stop/archive/start cycle, including that the service is started again after a failed backup.
 
 ## License
 

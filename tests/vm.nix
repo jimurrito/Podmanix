@@ -91,5 +91,16 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl start burenix-podmx-web-backup.service")
         machine.succeed("ls /var/backups | grep -q .")
         machine.wait_until_succeeds("curl -sf http://127.0.0.1:8081/ | grep ok", timeout=120)
+
+    with subtest("service is started again when the backup fails"):
+        before = machine.succeed("systemctl show -P ActiveEnterTimestampMonotonic podmanix-web.service")
+        # read-only target: the copy fails, even as root
+        machine.succeed("mount -t tmpfs -o ro tmpfs /var/backups")
+        machine.fail("systemctl start burenix-podmx-web-backup.service")
+        machine.succeed("umount /var/backups")
+        after = machine.succeed("systemctl show -P ActiveEnterTimestampMonotonic podmanix-web.service")
+        assert before != after, "podmanix-web.service was not stopped/started around the backup"
+        machine.wait_for_unit("podmanix-web.service")
+        machine.wait_until_succeeds("curl -sf http://127.0.0.1:8081/ | grep ok", timeout=120)
   '';
 }

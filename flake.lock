@@ -6,11 +6,11 @@
         "test-vm": "test-vm"
       },
       "locked": {
-        "lastModified": 1797383772,
-        "narHash": "sha256-Fzym1ZAdHU2eFwqJPJ/+VwHH70Dnq2Gnp66yyKsINXY=",
+        "lastModified": 1798671355,
+        "narHash": "sha256-tVrWjgSGv9VtrY3maCS4+S9cAzCUUbXMoikYN/vI8HI=",
         "ref": "refs/heads/main",
-        "rev": "b04d033d8369ee0744e7a18a26652bc298a38a3f",
-        "revCount": 38,
+        "rev": "f147b3659d32c386c7fae1fb6aab7dd07679c714",
+        "revCount": 39,
         "type": "git",
         "url": "http://forgejo.immerhouse.com/jimurrito/burenix"
       },
