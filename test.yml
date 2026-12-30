@@ -1,6 +1,6 @@
+# External compose file, used by the VM test to cover the `composeFile` path.
 services:
-  nginx:
-    image: nginx:latest
+  hello:
+    image: localhost/hello:test
     ports:
-      - "8080:80"
-
+      - "8082:80"

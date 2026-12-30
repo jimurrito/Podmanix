@@ -6,55 +6,107 @@
 }:
 with lib;
 let
-  podmanix-nixops = config.services.podmanix;
-  srvs = podmanix-nixops.services;
+  cfg = config.services.podmanix;
+  srvs = cfg.services;
+  enabledSrvs = filterAttrs (_: c: c.enable) srvs;
   #
-  doUpdates = podmanix-nixops.updates.enable;
-  updateTime = podmanix-nixops.updates.updateTime;
+  doUpdates = cfg.updates.enable;
+  updateTime = cfg.updates.updateTime;
+  doBackups = cfg.backups.enable;
   #
-  srvMapper =
-    logic: (mkMerge (mapAttrsToList (sName: sConf: (mkIf sConf.enable (logic sName sConf))) srvs));
+  srvMapper = logic: mkMerge (mapAttrsToList logic enabledSrvs);
   #
+  podman = getExe pkgs.podman;
+  podmanCompose = getExe pkgs.podman-compose;
+  systemctl = "${config.systemd.package}/bin/systemctl";
+  serviceDeps = [
+    # allows access to the wrappers for new*idmap
+    "/run/wrappers"
+    pkgs.podman
+    pkgs.podman-compose
+  ];
+  unitOf = name: "podmanix-${name}";
+  #
+  # Users (other than root) that may start/stop/restart a service's unit
+  unitManagers =
+    conf:
+    unique (
+      filter (u: u != "root") (
+        optional doUpdates conf.user ++ optional (doBackups && conf.backups.enable) conf.backups.user
+      )
+    );
+  #
+  # Explicit subuid ranges must not overlap
+  subIdWidth = 65536;
+  explicitSubIds = filter (c: c.subIdStart != null) (attrValues enabledSrvs);
+  overlappingSubIds = filter ({ a, b }: a.subIdStart < b.subIdStart + subIdWidth && b.subIdStart < a.subIdStart + subIdWidth) (
+    concatLists (imap0 (i: a: map (b: { inherit a b; }) (drop (i + 1) explicitSubIds)) explicitSubIds)
+  );
 in
 {
-  #
-  # config to be implemented via the `options`
-  config = mkIf podmanix-nixops.enable {
+  config = mkIf cfg.enable {
+    #
+    assertions =
+      flatten (
+        mapAttrsToList (name: conf: [
+          {
+            assertion = conf.composeFile != null;
+            message = "services.podmanix.services.${name}: set either `compose` or `composeFile`.";
+          }
+          {
+            assertion = !(conf.compose != null && conf._composeFileSet);
+            message = "services.podmanix.services.${name}: `compose` and `composeFile` are mutually exclusive.";
+          }
+          {
+            assertion = conf.backups.overrides == null;
+            message = "services.podmanix.services.${name}.backups.overrides was removed: set the fields directly under `backups`; unset fields inherit from services.podmanix.backups.";
+          }
+        ]) enabledSrvs
+      )
+      ++ map (
+        { a, b }:
+        {
+          assertion = false;
+          message = "services.podmanix: subIdStart ranges of users `${a.user}` (${toString a.subIdStart}) and `${b.user}` (${toString b.subIdStart}) overlap; ranges are ${toString subIdWidth} wide.";
+        }
+      ) overlappingSubIds;
     #
     # Imports package for use in cli
-    environment.systemPackages = [
-      pkgs.podman-compose
-    ];
+    environment.systemPackages = [ pkgs.podman-compose ];
     #
-    # Enables podman
     virtualisation.podman.enable = true;
     #
-    # Creates the rootless user and podmanix group that will run the podman containers
+    # Rootless users and their groups
     users = {
-      groups.podmanix = { };
+      groups = mkMerge [
+        { podmanix = { }; }
+        (srvMapper (
+          _: conf:
+          mkIf (conf.group != "root" && conf.group != "podmanix") {
+            ${conf.group} = optionalAttrs (conf.gid != null) { gid = conf.gid; };
+          }
+        ))
+      ];
       users = srvMapper (
         _: conf:
         mkIf (conf.user != "root") {
           ${conf.user} = {
-            enable = conf.enable;
-            group = conf.group;
-            extraGroups = conf.extraGroups;
             isSystemUser = true;
+            group = conf.group;
+            extraGroups = conf.extraGroups ++ optional conf.joinPodmanixGroup "podmanix";
+            uid = conf.uid;
             linger = true;
             createHome = true;
-            home = "/var/podmanix/${conf.user}";
-            subUidRanges = [
-              {
-                startUid = 100000;
-                count = 65536;
-              }
-            ];
-            subGidRanges = [
-              {
-                startGid = 100000;
-                count = 65536;
-              }
-            ];
+            home = conf.home;
+            autoSubUidGidRange = conf.subIdStart == null;
+            subUidRanges = optional (conf.subIdStart != null) {
+              startUid = conf.subIdStart;
+              count = subIdWidth;
+            };
+            subGidRanges = optional (conf.subIdStart != null) {
+              startGid = conf.subIdStart;
+              count = subIdWidth;
+            };
           };
         }
       );
@@ -63,148 +115,116 @@ in
     # security idmap wrappers (newuidmap/newgidmap) are provided by the
     # nixpkgs shadow module (file capabilities since nixos-26.11).
     #
-    # Networking firewall rules
-    networking = srvMapper (
-      _: conf: {
-        firewall = conf.firewall;
-      }
-    );
+    networking = srvMapper (_: conf: { firewall = conf.firewall; });
     #
-    # Creates the systemd service for the podman compose
     systemd = srvMapper (
       name: conf:
       let
-        podman = getExe pkgs.podman;
-        podmanCompose = getExe pkgs.podman-compose;
-        userHome = config.users.users.${conf.user}.home;
-        serviceDeps = [
-          # allows acceses to the wrappers for new*idmap
-          "/run/wrappers"
-          pkgs.podman
-          pkgs.podman-compose
-        ];
+        unit = unitOf name;
+        # explicit project name; otherwise podman-compose derives it from the
+        # compose file's directory, which is `store` for every Nix store path
+        compose = "${podmanCompose} -p ${name} -f ${conf.composeFile}";
+        uid = toString conf.uid;
+        userDeps = optional (conf.uid != null) "user@${uid}.service";
       in
       {
         #
         # Podman compose service
-        services.${name} = {
-          enable = conf.enable;
+        services.${unit} = {
           description = "Podman Compose Service (${name} as ${conf.user}:${conf.group})";
-          after = [ "network.target" ];
+          wants = [ "network-online.target" ] ++ userDeps;
+          after = [ "network-online.target" ] ++ userDeps;
           wantedBy = [ "multi-user.target" ];
           path = serviceDeps;
+          environment = optionalAttrs (conf.uid != null) { XDG_RUNTIME_DIR = "/run/user/${uid}"; };
+          unitConfig = {
+            # keep retrying for a while instead of giving up after 5 quick failures
+            StartLimitIntervalSec = 600;
+            StartLimitBurst = 10;
+          }
+          // optionalAttrs (conf.requiresMountsFor != [ ]) { RequiresMountsFor = conf.requiresMountsFor; };
           serviceConfig = {
             User = conf.user;
             Group = conf.group;
-            WorkingDirectory = userHome;
-            ExecStart = ''
-              ${podmanCompose} -f ${conf.composeFile} up --remove-orphans --pull
-            '';
-            ExecStop = ''
-              ${podmanCompose} -f ${conf.composeFile} down -t 10
-            '';
+            WorkingDirectory = conf.home;
+            ExecStart = "${compose} up --remove-orphans${optionalString conf.pullOnStart " --pull"}";
+            ExecStop = "${compose} down -t 10";
+            TimeoutStopSec = "30s";
             Restart = "always";
+            RestartSec = conf.restartSec;
             # has to use simple as the notify modalities seem to have issues with rootless
           };
         };
         #
-        #
-        # Update Service for compose service
+        # Update service: pull new images, then recreate the containers via a unit restart
+        # (`podman-compose restart` would keep the old images).
         services."podmanix-update-${name}" = mkIf doUpdates {
-          enable = true;
           description = "Podmanix Update Service for [${name}]";
-          restartIfChanged = true;
           path = serviceDeps;
+          environment = optionalAttrs (conf.uid != null) { XDG_RUNTIME_DIR = "/run/user/${uid}"; };
           serviceConfig = {
             Type = "oneshot";
             User = conf.user;
             Group = conf.group;
-            WorkingDirectory = userHome;
-            ExecStartPre = "${podmanCompose} -f ${conf.composeFile} pull";
-            ExecStart = "${podmanCompose} -f ${conf.composeFile} restart";
-            ExecStartPost = "${podman} system prune -f";
+            WorkingDirectory = conf.home;
+            ExecStart = "${compose} pull";
+            ExecStartPost = [
+              "${systemctl} restart ${unit}.service"
+              "${podman} system prune -f"
+            ];
           };
         };
-        # Update service timer
         timers."podmanix-update-${name}" = mkIf doUpdates {
-          enable = true;
-          description = "Triggers update and restart podmanix ${name} container services @ [${updateTime}]";
+          description = "Triggers update and restart of podmanix ${name} @ [${updateTime}]";
           wantedBy = [ "timers.target" ];
-          timerConfig = {
-            OnCalendar = updateTime;
-          };
+          timerConfig.OnCalendar = updateTime;
         };
         #
+        # Data directories
+        tmpfiles.rules =
+          map (d: "d ${d} ${conf.dataDirMode} ${conf.user} ${conf.group} -") conf.dataDirs
+          ++ optionals conf.fixOwnership (map (d: "Z ${d} - ${conf.user} ${conf.group} -") conf.dataDirs);
       }
     );
     #
     # Backups via Burenix
-    # Due to permissions, most instances will run as root.
-    services.burenix = mkIf (podmanix-nixops.backups.enable) {
+    services.burenix = mkIf doBackups {
       enable = true;
       backups = srvMapper (
         name: conf:
         let
-          # config in services.podmanix.backups
-          rtBackupConf = podmanix-nixops.backups;
-          # config in services.podmanix.services.*.backups
-          srvBackup = conf.backups;
-          # root backups override
-          srvBackupOverride = srvBackup.overrides;
-          useOverride = srvBackupOverride.enable;
-          #
-          # should the backup config use the parent config or use override
-          buConfig = if useOverride then srvBackupOverride else rtBackupConf;
-          wUser = if useOverride then srvBackupOverride.user else conf.user;
-          wGroup = if useOverride then srvBackupOverride.group else conf.group;
-          #
-          # script generator
-          startScript = op: name: ''
-            #!/usr/bin/env bash
-            echo "Performing ${op} on Podman Containers in ${name}.service"
-            systemctl ${op} "${name}.service"
-            echo "${op} completed for ${name}.service"
+          b = conf.backups;
+          unit = unitOf name;
+          mkScript = op: pkgs.writeShellScript "podmanix-${name}-${op}" ''
+            echo "Performing ${op} on ${unit}.service"
+            ${systemctl} ${op} ${unit}.service
+            echo "${op} completed for ${unit}.service"
           '';
-          #
-          #
-          preStart = pkgs.runCommand "prestart.bash" { } ''
-            echo -e '${startScript "stop" name}' > $out
-            chmod 0555 $out
-          '';
-          postStart = pkgs.runCommand "poststart.bash" { } ''
-            echo -e '${startScript "start" name}' > $out
-            chmod 0555 $out
-          '';
-          #
         in
         {
-          #
-          # Backup config for the compose service
-          # Enable if backups on the service are enabled
-          "podmx-${name}" = mkIf srvBackup.enable {
-            enable = srvBackup.enable;
-            sourceDirs = srvBackup.dataPaths;
-            tempDir = srvBackup.tempDir;
-            # uses either service user/group or override
-            user = wUser;
-            group = wGroup;
-            # uses override/root backup config
-            targetDirs = buConfig.targetDirs;
-            rollover = buConfig.rollover;
-            backupTime = buConfig.backupTime;
-            useSSH = buConfig.useSSH;
-            usePigz = buConfig.usePigz;
-            encryption = buConfig.encryption;
-            checksum = buConfig.checksum;
-            #
+          "podmx-${name}" = mkIf b.enable {
+            enable = true;
+            sourceDirs = b.dataPaths;
+            inherit (b)
+              user
+              group
+              tempDir
+              targetDirs
+              rollover
+              backupTime
+              useSSH
+              usePigz
+              encryption
+              checksum
+              ;
             preRunScript = {
               enable = true;
-              file = preStart;
+              file = mkScript "stop";
               exitOnFail = true;
             };
             postRunScript = {
               enable = true;
-              file = postStart;
+              file = mkScript "start";
               exitOnFail = true;
             };
           };
@@ -212,29 +232,25 @@ in
       );
     };
     #
-    # Polkit settings to allow the burenix backup service stop/start the podman service
-    security.polkit = mkIf (podmanix-nixops.backups.enable) {
+    # Polkit: let the (non-root) update/backup users manage their service's unit
+    security.polkit = mkIf (doUpdates || doBackups) {
       enable = true;
       extraConfig = srvMapper (
         name: conf:
         let
-          # root backups override
-          srvBackupOverride = conf.backups.overrides;
-          useOverride = srvBackupOverride.enable;
-          #
-          wUser = if useOverride then srvBackupOverride.user else conf.user;
+          users = unitManagers conf;
         in
-        ''
+        mkIf (users != [ ]) ''
           polkit.addRule(function(action, subject) {
-             if (action.id == "org.freedesktop.systemd1.manage-units" &&
-                 action.lookup("unit") == "${name}.service" &&
-                 subject.user == "${wUser}") {
-               return polkit.Result.YES;
-             }
-           });
+            if (action.id == "org.freedesktop.systemd1.manage-units" &&
+                action.lookup("unit") == "${unitOf name}.service" &&
+                ["start", "stop", "restart"].indexOf(action.lookup("verb")) >= 0 &&
+                ${builtins.toJSON users}.indexOf(subject.user) >= 0) {
+              return polkit.Result.YES;
+            }
+          });
         ''
       );
     };
-    #
   };
 }

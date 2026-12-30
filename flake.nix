@@ -17,21 +17,33 @@
       burenix,
       ...
     }:
+    let
+      system = "x86_64-linux";
+      pkgs = nixpkgs.legacyPackages.${system};
+    in
     {
       #
-      nixosModules.default.imports = [
-        burenix.nixosModules.default
+      # podmanix only; use this if burenix is already imported elsewhere
+      nixosModules.podmanix.imports = [
         ./src/options.nix
         ./src/config.nix
       ];
+      # podmanix + burenix
+      nixosModules.default.imports = [
+        burenix.nixosModules.default
+        self.nixosModules.podmanix
+      ];
       #
+      # VM test: `nix flake check` / `nix build .#checks.x86_64-linux.vm`
+      checks.${system}.vm = import ./tests/vm.nix {
+        inherit pkgs;
+        module = self.nixosModules.default;
+      };
       #
-      #
-      #
-      # TestVM
+      # Interactive TestVM
       nixosConfigurations = {
         test-vm = nixpkgs.lib.nixosSystem {
-          system = "x86_64-linux";
+          inherit system;
           modules = [
             (import test-vm.baselineConfig { memorySize = 4096; })
             self.nixosModules.default
@@ -57,11 +69,14 @@
                 updates.enable = true;
                 services.myapp = {
                   enable = true;
-                  composeFile = ./test.yml;
-                  backups = {
-                    enable = true;
-                    dataPaths = [ "/etc/fstab" ]; # testing
+                  compose.services.nginx = {
+                    image = "docker.io/library/nginx:latest";
+                    ports = [ "8080:80" ];
+                    volumes = [ "/srv/myapp:/usr/share/nginx/html:ro" ];
                   };
+                  dataDirs = [ "/srv/myapp" ];
+                  firewall.allowedTCPPorts = [ 8080 ];
+                  backups.enable = true;
                 };
               };
             }
@@ -69,8 +84,5 @@
           ];
         };
       };
-      #
-      #
-      #
     };
 }
