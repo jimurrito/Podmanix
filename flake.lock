@@ -12,11 +12,11 @@
         "rev": "b04d033d8369ee0744e7a18a26652bc298a38a3f",
         "revCount": 38,
         "type": "git",
-        "url": "https://forgejo.immerhouse.com/jimurrito/burenix"
+        "url": "http://forgejo.immerhouse.com/jimurrito/burenix"
       },
       "original": {
         "type": "git",
-        "url": "https://forgejo.immerhouse.com/jimurrito/burenix"
+        "url": "http://forgejo.immerhouse.com/jimurrito/burenix"
       }
     },
     "nixpkgs": {

@@ -1,0 +1,14 @@
+TODO
+
+Remaining items from the NostalgiaTV port review (2026-12-29, rev 0e30f05).
+
+[ ] Optional systemd hardening for podmanix-<name>.service, where it works with rootless podman.
+    - NoNewPrivileges breaks newuidmap/newgidmap, so it can't be used.
+    - Add settings one at a time (ProtectSystem, ProtectHome, PrivateTmp, ProtectKernel*, ...)
+      and check each with `nix build -L .#checks.x86_64-linux.vm`.
+    - Put it behind an option (e.g. `hardening = true`) in case a compose file needs host access.
+
+[ ] Check on tera that the update job applies new images.
+    - Note the container's image ID (`podman inspect nostalgia-tv --format '{{.Image}}'` as the
+      service user), run `systemctl start podmanix-update-nostalgia-tv`, and compare.
+    - Needs `updates.enable = true` on tera. The VM test only shows that the unit restarts.

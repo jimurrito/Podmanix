@@ -6,7 +6,7 @@
       url = "github:jimurrito/nixos-test-vm";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    burenix.url = "git+https://forgejo.immerhouse.com/jimurrito/burenix";
+    burenix.url = "git+http://forgejo.immerhouse.com/jimurrito/burenix";
   };
   #
   outputs =

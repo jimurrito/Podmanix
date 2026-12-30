@@ -98,7 +98,7 @@ services.podmanix.services.myapp = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
     podmanix = {
-      url = "git+https://forgejo.immerhouse.com/jimurrito/podmanix";
+      url = "git+http://forgejo.immerhouse.com/jimurrito/podmanix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
