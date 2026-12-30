@@ -236,7 +236,22 @@ This release changes defaults:
 - **Unit names**: `<name>.service` is now `podmanix-<name>.service`. Update any `after`/`requires` references to it.
 - **Compose project name**: containers are now named `<name>_<service>_1` instead of `store_<service>_1`. The old unit's `down` removes the old containers during the switch.
 - **Groups**: each service's default group is now `<name>`, no longer the shared `podmanix` group. Set `group = "podmanix";` to keep the old behaviour, or re-own existing data (`fixOwnership = true`).
-- **subuid ranges**: these are no longer `100000–165535` for every service. After switching, the files that container users created on bind mounts are owned by the old range. Recursively chown them to the new range, or set `subIdStart = 100000;` for one service to keep its old mapping. That range is also used by normal users' automatic allocation, so this keeps the old (non-isolated) overlap. Run `podman system migrate` as each service user. If old images/containers fail with uid-mapping errors, reset them with `podman system reset` (this deletes the user's images and containers).
+- **subuid ranges**: these are no longer `100000–165535` for every service. After switching, the files that container users created on bind mounts are owned by the old range. Recursively chown them to the new range, or set `subIdStart = 100000;` for one service to keep its old mapping. That range is also used by normal users' automatic allocation, so this keeps the old (non-isolated) overlap.
+
+**After switching, the service won't start until you clean up podman's storage.** Otherwise it keeps failing with `crun: open .../storage/overlay/<id>/merged: Permission denied`. Run these as root for each service:
+
+```sh
+U=<user>; G=<group>                   # e.g. nostalgia-tv nostalgia-tv
+H=/var/podmanix/$U
+# 1. NixOS only changes the group of the home directory itself. The files inside it
+#    still have the `podmanix` group, which isn't mapped into the container's user
+#    namespace any more, so crun (running as container root) can't open them.
+find "$H" -xdev -user "$U" -group podmanix -exec chgrp -h "$G" {} +
+# 2. Image layers are owned by the old subuid range. Wipe the cache; images are
+#    re-pulled. This also deletes podman volumes: check `podman volume ls` first.
+cd "$H" && runuser -u "$U" -- env XDG_RUNTIME_DIR=/run/user/$(id -u "$U") podman system reset -f
+systemctl reset-failed podmanix-<name>.service && systemctl start podmanix-<name>.service
+```
 - **Backups**: `backups.overrides` is removed. Set the fields directly under `services.<name>.backups`; unset fields inherit from `services.podmanix.backups`. The backup job now runs as `root` by default.
 
 ## Testing
